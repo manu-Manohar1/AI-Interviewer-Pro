@@ -5,6 +5,9 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import cv2
+import numpy as np
+
 # Ensure imports work without real secrets or external database
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 os.environ.setdefault("SECRET_KEY", "unit-test-secret-key-not-for-production")
@@ -37,13 +40,10 @@ def _dummy_audio_file():
 
 
 def _dummy_image_file():
-    # Minimal valid 1x1 PNG bytes
-    png_bytes = (
-        b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01"
-        b"\x08\x02\x00\x00\x00\x90wS\xde\x00\x00\x00\x0cIDATx\x9cc\xf8\xcf\xc0"
-        b"\x00\x00\x03\x01\x01\x00\x18\xdd\x8d\xb0\x00\x00\x00\x00IEND\xaeB`\x82"
-    )
-    return {"file": ("frame.png", io.BytesIO(png_bytes), "image/png")}
+    # Minimal valid 1x1 PNG generated via OpenCV so cv2.imdecode succeeds
+    ok, encoded = cv2.imencode(".png", np.zeros((1, 1, 3), dtype=np.uint8))
+    assert ok, "Failed to encode dummy PNG fixture"
+    return {"file": ("frame.png", io.BytesIO(encoded.tobytes()), "image/png")}
 
 
 def _fake_user():

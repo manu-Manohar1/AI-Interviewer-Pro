@@ -13,6 +13,7 @@ os.environ.setdefault("SECRET_KEY", "unit-test-secret-key-not-for-production")
 os.environ.setdefault("DATABASE_URL", "sqlite:///:memory:")
 
 from fastapi import FastAPI
+from fastapi.exceptions import RequestValidationError
 from fastapi.testclient import TestClient
 
 # Avoid opening a real DB engine or requiring pool_size support on SQLite during import
@@ -20,11 +21,13 @@ with patch("sqlalchemy.create_engine"):
     from app import schemas
     from app.database import get_db as db_get_db
     from app.deps import get_db as deps_get_db
+    from app.main import validation_exception_handler
     from app.routers import auth as auth_router
 
 
 def _build_test_app() -> FastAPI:
     app = FastAPI()
+    app.add_exception_handler(RequestValidationError, validation_exception_handler)
     app.include_router(auth_router.router, prefix="/api/v1")
 
     def _override_get_db():
