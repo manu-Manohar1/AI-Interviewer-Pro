@@ -12,7 +12,7 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 @router.post("/register", response_model=schemas.UserRead)
 def register(user: schemas.UserCreate, db: Session = Depends(get_db)):
-    existing = crud.get_user_by_email(db, user.email)
+    existing = crud.get_user_by_email_case_insensitive(db, user.email)
     if existing:
         raise HTTPException(
             status_code=400,
@@ -27,7 +27,12 @@ def login(
     form_data: OAuth2PasswordRequestForm = Depends(),
     db: Session = Depends(get_db),
 ):
-    db_user = crud.get_user_by_email(db, form_data.username)
+    raw_email = form_data.username.strip()
+    normalized_email = raw_email.lower()
+    db_user = crud.get_user_by_email(db, normalized_email)
+    # Preserve login for any legacy account stored with mixed-case email
+    if db_user is None and raw_email != normalized_email:
+        db_user = crud.get_user_by_email(db, raw_email)
 
     if db_user is None:
         raise HTTPException(
@@ -39,6 +44,12 @@ def login(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect email or password",
+        )
+
+    if not db_user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Inactive user",
         )
 
     access_token = auth_utils.create_access_token(

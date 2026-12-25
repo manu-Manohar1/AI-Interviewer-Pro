@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { ReactMediaRecorder } from "react-media-recorder";
 import api from "../api/api";
+import { getErrorMessage } from "../utils/errorMessage";
 
 export default function VoiceRecorder({ onTranscript }) {
   const [uploading, setUploading] = useState(false);
@@ -15,27 +16,23 @@ export default function VoiceRecorder({ onTranscript }) {
       const formData = new FormData();
       formData.append("file", blob, "answer.wav");
 
-      const res = await api.post("/transcribe/whisper", formData, {
+      const res = await api.post("/whisper", formData, {
         headers: {
           "Content-Type": "multipart/form-data",
         },
       });
 
-      setTranscript(res.data.text);
+      const text = res.data?.transcription ?? res.data?.text ?? "";
+      setTranscript(text);
 
       if (onTranscript) {
-        onTranscript(res.data.text);
+        onTranscript(text);
       }
     } catch (err) {
       console.error(err);
 
       setTranscript("");
-
-      if (err.response) {
-        alert(err.response.data.detail || "Speech recognition failed.");
-      } else {
-        alert("Speech recognition failed.");
-      }
+      alert(getErrorMessage(err));
     } finally {
       setUploading(false);
     }

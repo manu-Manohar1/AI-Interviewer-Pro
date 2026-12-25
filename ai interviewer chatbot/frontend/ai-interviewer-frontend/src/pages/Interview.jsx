@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState, useCallback, useMemo } from "react";
 import Confetti from "react-confetti";
 import api from "../api/api";
-import { createInterviewSession, submitSessionAnswer } from "../services/interviewServices";
+import {
+  createInterviewSession,
+  submitSessionAnswer,
+  completeInterviewSession,
+} from "../services/interviewServices";
 import { getErrorMessage } from "../utils/errorMessage";
 
 import CurrentQuestionPanel from "../components/CurrentQuestionPanel";
@@ -58,6 +62,7 @@ export default function Interview() {
   const [animatedScore, setAnimatedScore] = useState(0);
 
   // Mutable References (Clean Memory Management)
+  const isMountedRef = useRef(true);
   const mediaRecorder = useRef(null);
   const microphoneStream = useRef(null);
   const audioChunks = useRef([]);
@@ -128,7 +133,16 @@ export default function Interview() {
 
   // Cleanup timers & streams on unmount
   useEffect(() => {
+    isMountedRef.current = true;
     return () => {
+      isMountedRef.current = false;
+      // Detach recorder handlers on unmount so stop() cannot trigger an upload
+      // or state updates after the component is gone.
+      if (mediaRecorder.current) {
+        mediaRecorder.current.ondataavailable = null;
+        mediaRecorder.current.onstop = null;
+      }
+      audioChunks.current = [];
       stopRecording();
       if (evalTimeoutRef.current) clearTimeout(evalTimeoutRef.current);
       if (scoreIntervalRef.current) clearInterval(scoreIntervalRef.current);
@@ -139,15 +153,17 @@ export default function Interview() {
   // Evaluation Action
   // =========================
   const isEvaluatingRef = useRef(false);
+  const scoresRef = useRef(scores);
+  scoresRef.current = scores;
 
   const evaluateAnswer = useCallback(
     async (answerOverride = null) => {
-      // Guard against overlapping calls -- e.g. the user double-clicking
-      // "Next" or the auto-submit timer firing while a request from a
-      // manual click is already in flight. Without this, two evaluations
-      // for the same question can race and both try to advance the
-      // question number.
+      // Guard against overlapping calls and duplicate submissions during the
+      // 1.5s transition delay before advancing to the next question.
       if (isEvaluatingRef.current) return;
+      if (scoresRef.current[questionNumberRef.current] !== undefined) return;
+
+      let scheduledAdvance = false;
 
       try {
         if (!sessionId || !currentQuestionText) return;
@@ -177,7 +193,9 @@ export default function Interview() {
 
         if (evalTimeoutRef.current) clearTimeout(evalTimeoutRef.current);
 
+        scheduledAdvance = true;
         evalTimeoutRef.current = setTimeout(() => {
+          isEvaluatingRef.current = false;
           if (resData.is_completed) {
             setInterviewCompleted(true);
             setInterviewStarted(false);
@@ -194,11 +212,34 @@ export default function Interview() {
         setInterviewState("idle");
         alert(getErrorMessage(err));
       } finally {
-        isEvaluatingRef.current = false;
+        if (!scheduledAdvance) {
+          isEvaluatingRef.current = false;
+        }
       }
     },
     [sessionId, currentQuestionText, currentAnswer]
   );
+
+  const endInterview = useCallback(async () => {
+    stopRecording();
+    if (evalTimeoutRef.current) {
+      clearTimeout(evalTimeoutRef.current);
+      evalTimeoutRef.current = null;
+    }
+    isEvaluatingRef.current = false;
+
+    if (sessionId) {
+      try {
+        await completeInterviewSession(sessionId);
+      } catch (err) {
+        console.error("Failed to mark session completed:", err);
+      }
+    }
+
+    setInterviewCompleted(true);
+    setInterviewStarted(false);
+    setInterviewState("completed");
+  }, [sessionId, stopRecording]);
 
   // =========================
   // Recording Action
@@ -208,6 +249,12 @@ export default function Interview() {
       stopRecording(); // Reset previous stream instances before initiating new ones
 
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      // If the component unmounted while waiting for mic permission, stop the
+      // newly granted tracks immediately so the microphone does not leak.
+      if (!isMountedRef.current) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
       const AudioContext = window.AudioContext || window.webkitAudioContext;
       const audioContext = new AudioContext();
       const analyser = audioContext.createAnalyser();
@@ -230,33 +277,46 @@ export default function Interview() {
       };
 
       mediaRecorder.current.onstop = async () => {
-        if (audioChunks.current.length === 0) return;
+        if (!isMountedRef.current || audioChunks.current.length === 0) {
+          audioChunks.current = [];
+          return;
+        }
 
         const audioBlob = new Blob(audioChunks.current, { type: "audio/webm" });
+        audioChunks.current = [];
         const formData = new FormData();
         formData.append("file", audioBlob, "answer.webm");
 
         setInterviewState("transcribing");
 
         try {
-          const res = await api.post("/transcribe/whisper", formData, {
+          const res = await api.post("/whisper", formData, {
             headers: { "Content-Type": "multipart/form-data" },
           });
+          if (!isMountedRef.current) return;
 
-          const transcript = res.data.text || "";
+          const transcript = res.data?.transcription ?? res.data?.text ?? "";
           const activeQNum = questionNumberRef.current;
 
           setTranscripts((prev) => ({ ...prev, [activeQNum]: transcript }));
           setFillerCounts((prev) => ({
             ...prev,
-            [activeQNum]: res.data.filler_word_count ?? 0,
+            [activeQNum]: res.data?.filler_word_count ?? 0,
           }));
 
           setCurrentAnswer(transcript);
+          if (!transcript.trim()) {
+            setInterviewState("idle");
+            alert("No speech detected in your recording. Please try again or type your answer.");
+            return;
+          }
           await evaluateAnswer(transcript);
         } catch (err) {
           console.error("Transcription Error:", err.response?.data || err);
-          setInterviewState("idle");
+          if (isMountedRef.current) {
+            setInterviewState("idle");
+            alert(getErrorMessage(err));
+          }
         }
       };
 
@@ -366,30 +426,24 @@ export default function Interview() {
     };
   }, [currentQuestionText, interviewStarted]);
 
-  // Timer Effect
+  // Timer Effect: create a single interval per active question instead of
+  // tearing down and recreating it every second.
   useEffect(() => {
     if (!interviewStarted || interviewCompleted || !currentQuestionText) return;
-
-    if (timeLeft <= 0) {
-      if (recording) {
-        stopRecording();
-      }
-      return;
-    }
 
     const timer = setInterval(() => {
       setTimeLeft((prev) => (prev <= 1 ? 0 : prev - 1));
     }, 1000);
 
     return () => clearInterval(timer);
-  }, [
-    interviewStarted,
-    interviewCompleted,
-    currentQuestionText,
-    timeLeft,
-    recording,
-    stopRecording,
-  ]);
+  }, [interviewStarted, interviewCompleted, currentQuestionText]);
+
+  // Stop active recording once timer hits zero.
+  useEffect(() => {
+    if (interviewStarted && !interviewCompleted && timeLeft <= 0 && recording) {
+      stopRecording();
+    }
+  }, [interviewStarted, interviewCompleted, timeLeft, recording, stopRecording]);
 
   const formatTime = useCallback((seconds) => {
     const minutes = Math.floor(seconds / 60);
@@ -430,6 +484,7 @@ export default function Interview() {
     stopRecording();
     if (evalTimeoutRef.current) clearTimeout(evalTimeoutRef.current);
     if (scoreIntervalRef.current) clearInterval(scoreIntervalRef.current);
+    isEvaluatingRef.current = false;
 
     setSessionId(null);
     setQuestionNumber(1);
@@ -825,10 +880,16 @@ export default function Interview() {
 
               <InterviewControls
                 recording={recording}
+                nextDisabled={
+                  scores[questionNumber] !== undefined ||
+                  recording ||
+                  interviewState === "evaluating" ||
+                  interviewState === "transcribing"
+                }
                 onStart={startRecording}
                 onStop={stopRecording}
                 onNext={() => evaluateAnswer()}
-                onEnd={() => setInterviewCompleted(true)}
+                onEnd={endInterview}
               />
             </div>
           </div>

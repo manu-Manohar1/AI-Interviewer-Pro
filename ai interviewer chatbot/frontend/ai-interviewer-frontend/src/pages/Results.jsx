@@ -85,24 +85,17 @@ export default function Results() {
 
   const overallPct = Math.round(avg("overall_score") * 10);
 
-  // report.py generates a PDF per InterviewResult, not per whole session
-  // (that's a real gap -- see the audit's finding on this). Downloading
-  // grabs the report for the most recent answered question in this
-  // session as the closest available thing to "the" report, until a
-  // proper whole-session report endpoint exists.
-  const latestResult = results[results.length - 1];
-
   const handleDownload = async () => {
-    if (!latestResult) return;
+    if (!session?.id) return;
     try {
-      setDownloadingId(latestResult.id);
-      const res = await api.get(`/report/download/${latestResult.id}`, {
+      setDownloadingId(session.id);
+      const res = await api.get(`/report/session/${session.id}`, {
         responseType: "blob",
       });
       const url = window.URL.createObjectURL(new Blob([res.data]));
       const link = document.createElement("a");
       link.href = url;
-      link.download = `Interview_Report_${latestResult.id}.pdf`;
+      link.download = `Session_Report_${session.id}.pdf`;
       document.body.appendChild(link);
       link.click();
       link.remove();
@@ -152,7 +145,7 @@ export default function Results() {
               <button
                 type="button"
                 onClick={handleDownload}
-                disabled={!latestResult || downloadingId !== null}
+                disabled={!session?.id || downloadingId !== null}
                 className="px-5 py-2 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-xs font-extrabold shadow-lg shadow-cyan-500/20 flex items-center gap-2 transition active:scale-95 disabled:opacity-50"
               >
                 <FaDownload /> {downloadingId ? "Preparing..." : "Download PDF"}

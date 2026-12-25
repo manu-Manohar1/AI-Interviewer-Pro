@@ -15,19 +15,30 @@ export default function Login() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  // Handle incoming OAuth Token Redirects (e.g. /login?token=XYZ or /auth/callback?token=XYZ)
+  // Strip any unexpected sensitive auth query parameters from the URL.
+  // URL-based token login and untrusted ?error= rendering are intentionally
+  // disabled to prevent session fixation, UI spoofing, and token leakage via
+  // browser history, logs, and Referer headers.
   useEffect(() => {
     const queryParams = new URLSearchParams(location.search);
-    const token = queryParams.get("token") || queryParams.get("access_token");
-    const oauthError = queryParams.get("error");
+    const sensitiveParams = ["token", "access_token", "auth", "error"];
+    let modified = false;
 
-    if (token) {
-      localStorage.setItem("token", token);
-      navigate("/dashboard", { replace: true });
-    } else if (oauthError) {
-      setError(oauthError || "OAuth authentication failed. Please try again.");
+    sensitiveParams.forEach((param) => {
+      if (queryParams.has(param)) {
+        queryParams.delete(param);
+        modified = true;
+      }
+    });
+
+    if (modified) {
+      const remaining = queryParams.toString();
+      const cleanUrl = remaining
+        ? `${location.pathname}?${remaining}`
+        : location.pathname;
+      navigate(cleanUrl, { replace: true });
     }
-  }, [location, navigate]);
+  }, [location.pathname, location.search, navigate]);
 
   // Handle OAuth Redirect Triggers
   const handleOAuthLogin = (provider) => {
@@ -61,11 +72,18 @@ export default function Login() {
         },
       });
 
-      if (res.data?.access_token || res.data?.token) {
-        const token = res.data.access_token || res.data.token;
-        localStorage.setItem("token", token);
-        navigate("/dashboard");
+      const token =
+        typeof res.data?.access_token === "string"
+          ? res.data.access_token.trim()
+          : "";
+
+      if (!token) {
+        setError("Login failed: no valid session token was returned.");
+        return;
       }
+
+      localStorage.setItem("token", token);
+      navigate("/dashboard");
     } catch (err) {
       console.error("Login Error:", err);
       setError(getErrorMessage(err));
@@ -136,12 +154,15 @@ export default function Login() {
               <label className="text-[11px] font-bold text-gray-300 uppercase tracking-wider">
                 Password
               </label>
-              <Link
-                to="/forgot-password"
+              <button
+                type="button"
+                onClick={() =>
+                  setError("Password reset isn't available yet -- please contact support.")
+                }
                 className="text-[11px] text-cyan-400 hover:underline font-semibold"
               >
                 Forgot?
-              </Link>
+              </button>
             </div>
             <div className="relative flex items-center">
               <FaLock className="absolute left-3.5 text-gray-500 text-xs" />

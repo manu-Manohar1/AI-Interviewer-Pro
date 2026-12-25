@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import api from "../api/api";
 import { getUserSessions, getSessionDetails } from "../services/interviewServices";
 import { motion } from "framer-motion";
 import { useNavigate } from "react-router-dom";
@@ -20,22 +21,33 @@ export default function History() {
   };
 
   useEffect(() => {
+    let isMounted = true;
+
     const fetchSessions = async () => {
       try {
-        const data = await getUserSessions(1);
-        setSessions(data || []);
+        const meRes = await api.get("/auth/me");
+        if (!isMounted || !meRes.data?.id) return;
 
-        if (data && data.length > 0) {
+        const data = await getUserSessions(meRes.data.id);
+        if (!isMounted) return;
+
+        setSessions(Array.isArray(data) ? data : []);
+
+        if (Array.isArray(data) && data.length > 0) {
           handleSelectSession(data[0].id);
         }
       } catch (err) {
         console.error("Failed to fetch sessions:", err);
       } finally {
-        setLoading(false);
+        if (isMounted) setLoading(false);
       }
     };
 
     fetchSessions();
+
+    return () => {
+      isMounted = false;
+    };
   }, []);
 
   const logout = () => {

@@ -1,3 +1,4 @@
+import asyncio
 import io
 import os
 import time
@@ -19,6 +20,8 @@ router = APIRouter(
 )
 
 MAX_RESUME_SIZE = 5 * 1024 * 1024  # 5 MB Limit
+MAX_RESUME_PAGES = 15  # Prevent crafted multi-hundred-page PDFs from spiking RAM
+CHUNK_SIZE = 64 * 1024  # 64 KB
 ALLOWED_RESUME_EXTENSIONS = {".pdf", ".docx"}
 
 
@@ -26,7 +29,7 @@ def _extract_text(contents: bytes, ext: str) -> str:
     if ext == ".pdf":
         text_parts = []
         with pdfplumber.open(io.BytesIO(contents)) as pdf:
-            for page in pdf.pages:
+            for page in pdf.pages[:MAX_RESUME_PAGES]:
                 text_parts.append(page.extract_text() or "")
         return "\n".join(text_parts)
 
@@ -61,18 +64,32 @@ async def analyze_resume(
             detail=f"Invalid format '{ext}'. Only PDF and DOCX files are permitted.",
         )
 
-    contents = await resume.read()
-    if len(contents) > MAX_RESUME_SIZE:
+    try:
+        chunks = []
+        total_bytes = 0
+        while True:
+            chunk = await resume.read(CHUNK_SIZE)
+            if not chunk:
+                break
+            total_bytes += len(chunk)
+            if total_bytes > MAX_RESUME_SIZE:
+                raise HTTPException(
+                    status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                    detail="Resume file size exceeds maximum limit of 5 MB.",
+                )
+            chunks.append(chunk)
+        contents = b"".join(chunks)
+    finally:
         await resume.close()
+
+    if not contents:
         raise HTTPException(
-            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-            detail="Resume file size exceeds maximum limit of 5 MB.",
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Empty resume file uploaded.",
         )
 
-    await resume.close()
-
     try:
-        text = _extract_text(contents, ext)
+        text = await asyncio.to_thread(_extract_text, contents, ext)
     except Exception as e:
         logger.error(f"Resume text extraction failed for user {user_id}: {e}", exc_info=True)
         raise HTTPException(
@@ -88,7 +105,9 @@ async def analyze_resume(
         )
 
     try:
-        analysis = run_resume_analysis(text, role or "Software Engineer")
+        analysis = await asyncio.to_thread(
+            run_resume_analysis, text, role or "Software Engineer"
+        )
 
         # Map the analyzer's field names onto what the frontend expects
         # (ResumeAnalyzer.jsx reads .score, .strengths, .missingSkills, .suggestions).

@@ -1,12 +1,11 @@
-import os
 import time
 import logging
-from google import genai
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 from typing import List, Optional
 
 from app.deps import get_current_user
+from app.services.gemini_client import GEMINI_MODEL, get_gemini_client
 
 logger = logging.getLogger("app.questions")
 
@@ -14,9 +13,6 @@ router = APIRouter(
     prefix="/questions",
     tags=["questions"],
 )
-
-GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
-client = genai.Client(api_key=GEMINI_API_KEY) if GEMINI_API_KEY else None
 
 
 class QuestionRequest(BaseModel):
@@ -31,13 +27,14 @@ class QuestionResponse(BaseModel):
 
 
 @router.post("/generate", response_model=QuestionResponse)
-async def generate_questions(
+def generate_questions(
     req: QuestionRequest,
     current_user=Depends(get_current_user),
 ):
     start_time = time.time()
     user_id = getattr(current_user, "id", "unknown")
 
+    client = get_gemini_client()
     if not client:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -52,7 +49,7 @@ async def generate_questions(
 
     try:
         response = client.models.generate_content(
-            model="gemini-1.5-flash",
+            model=GEMINI_MODEL,
             contents=prompt,
         )
 

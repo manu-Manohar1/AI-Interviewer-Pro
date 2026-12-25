@@ -1,4 +1,5 @@
 from io import BytesIO
+from xml.sax.saxutils import escape
 
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_CENTER
@@ -318,28 +319,28 @@ def build_session_report_pdf(
 
             story.append(
                 Paragraph(
-                    f"<b>Question:</b> {item.get('question') or 'N/A'}",
+                    f"<b>Question:</b> {escape(str(item.get('question') or 'N/A'))}",
                     body_style,
                 )
             )
 
             story.append(
                 Paragraph(
-                    f"<b>Answer:</b> {item.get('answer') or 'N/A'}",
+                    f"<b>Answer:</b> {escape(str(item.get('answer') or 'N/A'))}",
                     body_style,
                 )
             )
 
             story.append(
                 Paragraph(
-                    f"<b>Overall Score:</b> {item.get('overall_score',0)}/10",
+                    f"<b>Overall Score:</b> {escape(str(item.get('overall_score', 0)))}/10",
                     body_style,
                 )
             )
 
             story.append(
                 Paragraph(
-                    f"<b>Feedback:</b> {item.get('feedback_text') or 'No feedback provided.'}",
+                    f"<b>Feedback:</b> {escape(str(item.get('feedback_text') or 'No feedback provided.'))}",
                     body_style,
                 )
             )
@@ -374,8 +375,8 @@ def build_session_report_pdf(
 
             story.append(
                 Paragraph(
-                    f"• {topic.get('type','Unknown')} "
-                    f"({topic.get('avg_score',0)}/10)",
+                    f"• {escape(str(topic.get('type', 'Unknown')))} "
+                    f"({escape(str(topic.get('avg_score', 0)))}/10)",
                     body_style,
                 )
             )

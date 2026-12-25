@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import api from "../api/api";
 import DashboardHeader from "../components/dashboard/DashboardHeader";
+import { getErrorMessage } from "../utils/errorMessage";
 import {
   FaSlidersH,
   FaQuestionCircle,
@@ -31,22 +32,21 @@ export default function Questions() {
 
     try {
       const response = await api.post("/questions/generate", {
+        role: jobRole,
         company,
-        round,
-        job_role: jobRole,
         difficulty,
-        count: Number(count),
+        round_type: round,
       });
 
-      setQuestions(response.data);
+      const list = Array.isArray(response.data?.questions)
+        ? response.data.questions
+        : Array.isArray(response.data)
+        ? response.data
+        : [];
+      setQuestions(list);
     } catch (error) {
       console.error(error);
-
-      if (error.response) {
-        alert(error.response.data.detail || "Failed to generate questions.");
-      } else {
-        alert("Unable to connect to server.");
-      }
+      alert(getErrorMessage(error));
     } finally {
       setLoading(false);
     }
@@ -205,26 +205,33 @@ export default function Questions() {
             </div>
 
             <div className="space-y-4">
-              {questions.map((q, index) => (
-                <div
-                  key={index}
-                  className="bg-slate-900/60 border border-white/10 rounded-2xl p-5"
-                >
-                  <h3 className="font-bold text-white">
-                    {index + 1}. {q.question}
-                  </h3>
+              {questions.map((q, index) => {
+                const questionText = typeof q === "string" ? q : q?.question || "";
+                const questionType = typeof q === "object" && q?.type ? q.type : round;
+                const questionDifficulty =
+                  typeof q === "object" && q?.difficulty ? q.difficulty : difficulty;
 
-                  <div className="flex gap-3 mt-4 text-sm">
-                    <span className="px-3 py-1 rounded-lg bg-cyan-500/20 text-cyan-300">
-                      {q.type || "Technical"}
-                    </span>
+                return (
+                  <div
+                    key={index}
+                    className="bg-slate-900/60 border border-white/10 rounded-2xl p-5"
+                  >
+                    <h3 className="font-bold text-white">
+                      {index + 1}. {questionText}
+                    </h3>
 
-                    <span className="px-3 py-1 rounded-lg bg-white/10">
-                      {q.difficulty || difficulty}
-                    </span>
+                    <div className="flex gap-3 mt-4 text-sm">
+                      <span className="px-3 py-1 rounded-lg bg-cyan-500/20 text-cyan-300">
+                        {questionType}
+                      </span>
+
+                      <span className="px-3 py-1 rounded-lg bg-white/10">
+                        {questionDifficulty}
+                      </span>
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
 
             <div className="flex justify-end">

@@ -6,6 +6,15 @@ export default function VoiceWave({ state, analyser }) {
   const [bars, setBars] = useState(Array(BAR_COUNT).fill(12));
 
   useEffect(() => {
+    const isActive =
+      (state === "listening" && Boolean(analyser?.current)) ||
+      state === "speaking";
+
+    if (!isActive) {
+      setBars(Array(BAR_COUNT).fill(12));
+      return undefined;
+    }
+
     let animationId;
 
     const animate = () => {
@@ -37,8 +46,6 @@ export default function VoiceWave({ state, analyser }) {
         });
 
         setBars(newBars);
-      } else {
-        setBars(Array(BAR_COUNT).fill(12));
       }
 
       animationId = requestAnimationFrame(animate);

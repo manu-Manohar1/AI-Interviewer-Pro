@@ -2,6 +2,8 @@ import logging
 import os
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
@@ -55,19 +57,28 @@ app.add_middleware(GZipMiddleware, minimum_size=1000)
 
 # CORS configuration. Reads a comma-separated list of allowed origins from
 # CORS_ORIGINS (e.g. "https://your-app.vercel.app,http://localhost:3000").
-# If that env var isn't set, falls back to "*" so behavior is unchanged
-# from before -- but you should set CORS_ORIGINS in Render once you have a
-# moment after the demo, since allow_origins=["*"] + allow_credentials=True
-# means any website can call this API using a logged-in user's token.
-_cors_env = os.getenv("CORS_ORIGINS", "").strip()
-_allowed_origins = [o.strip() for o in _cors_env.split(",") if o.strip()] or ["*"]
+# Trailing slashes are stripped so values match browser Origin headers.
+# Wildcard "*" is never paired with allow_credentials=True.
+def _parse_cors_settings(raw_origins: str) -> tuple[list[str], bool]:
+    origins = [o.strip().rstrip("/") for o in raw_origins.split(",") if o.strip()]
+    if not origins or "*" in origins:
+        return ["*"], False
+    return origins, True
+
+
+_allowed_origins, _allow_credentials = _parse_cors_settings(os.getenv("CORS_ORIGINS", ""))
+if not _allow_credentials:
+    logger.warning(
+        "CORS_ORIGINS is unset or contains '*'. Allowing wildcard origin without credentials; "
+        "set CORS_ORIGINS to your exact frontend origin(s) in production."
+    )
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_allowed_origins,
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_credentials=_allow_credentials,
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "Accept"],
 )
 
 # Register all API endpoints under /api/v1
@@ -91,6 +102,22 @@ async def health_check():
         "service": "AI Interviewer Pro Backend",
         "version": "2.0.0",
     }
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(request: Request, exc: RequestValidationError):
+    """Strip echoed 'input' values for any password field errors (e.g. non-string payloads)."""
+    sanitized = []
+    for err in exc.errors():
+        cleaned = dict(err)
+        loc = cleaned.get("loc", ())
+        if any(str(part).lower() == "password" for part in loc):
+            cleaned.pop("input", None)
+        sanitized.append(cleaned)
+    return JSONResponse(
+        status_code=422,
+        content={"detail": jsonable_encoder(sanitized)},
+    )
 
 
 @app.exception_handler(Exception)

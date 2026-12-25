@@ -9,6 +9,7 @@ export default function ResumeUpload() {
   const navigate = useNavigate();
 
   const [file, setFile] = useState(null);
+  const [role, setRole] = useState("Software Engineer");
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState(null);
   const [errorMessage, setErrorMessage] = useState("");
@@ -36,6 +37,7 @@ export default function ResumeUpload() {
       // /resume/analyze endpoint actually expects (UploadFile = File(...)
       // parameter is named `resume`).
       formData.append("resume", file);
+      formData.append("role", role.trim() || "Software Engineer");
 
       const response = await api.post("/resume/analyze", formData, {
         headers: {
@@ -195,6 +197,8 @@ export default function ResumeUpload() {
               <input
                 type="text"
                 placeholder="Target Job Role"
+                value={role}
+                onChange={(e) => setRole(e.target.value)}
                 className="bg-black/40 border border-white/10 rounded-xl p-3 text-sm text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-cyan-500/50 transition-all"
               />
 
@@ -235,8 +239,8 @@ export default function ResumeUpload() {
             <div className="relative border-2 border-dashed border-white/20 hover:border-cyan-500/50 rounded-2xl p-6 text-center bg-black/30 transition-all duration-200 group cursor-pointer">
               <input
                 type="file"
-                accept=".pdf,.doc,.docx"
-                onChange={(e) => setFile(e.target.files[0])}
+                accept=".pdf,.docx"
+                onChange={(e) => setFile(e.target.files?.[0] || null)}
                 className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"
               />
               <div className="flex flex-col items-center justify-center space-y-2">
@@ -244,7 +248,7 @@ export default function ResumeUpload() {
                 <p className="text-sm font-medium text-white">
                   {file ? file.name : "Click or drag & drop to attach resume"}
                 </p>
-                <p className="text-xs text-gray-400">Supported formats: .PDF, .DOC, .DOCX</p>
+                <p className="text-xs text-gray-400">Supported formats: .PDF, .DOCX</p>
               </div>
             </div>
 

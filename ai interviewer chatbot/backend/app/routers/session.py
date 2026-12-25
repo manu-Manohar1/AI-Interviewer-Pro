@@ -1,17 +1,16 @@
-import os
 import logging
 from datetime import datetime, timezone
 from typing import List
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
-from google import genai
 
 from app.database import get_db
 from app.deps import get_current_user
 from app.models_interview import InterviewResult
 from app.models_session import InterviewSession
 from app.scoring import calculate_scores
+from app.services.gemini_client import GEMINI_MODEL, get_gemini_client
 from app.schemas.session import (
     AnswerSubmissionResponse,
     AnswerSubmitRequest,
@@ -30,13 +29,9 @@ router = APIRouter(
     tags=["Interview Session"],
 )
 
-# Initialize Gemini Client directly for reliable session question generation
-GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
-client = genai.Client(api_key=GEMINI_API_KEY) if GEMINI_API_KEY else None
-
-
 def generate_session_question(role: str, company: str, difficulty: str, excluded_questions: List[str] = None) -> str:
     """Helper function to synchronously generate a single targeted question via Gemini."""
+    client = get_gemini_client()
     if not client:
         return f"Tell me about a challenging {role} project you built."
 
@@ -49,7 +44,7 @@ def generate_session_question(role: str, company: str, difficulty: str, excluded
 
     try:
         response = client.models.generate_content(
-            model="gemini-1.5-flash",
+            model=GEMINI_MODEL,
             contents=prompt,
         )
         question_text = (response.text or "").strip().lstrip("0123456789.-* ")
@@ -59,10 +54,18 @@ def generate_session_question(role: str, company: str, difficulty: str, excluded
         return f"Describe a time you solved a complex issue as a {role}."
 
 
-def _get_owned_session(db: Session, session_id: int, current_user) -> InterviewSession:
+def _get_owned_session(
+    db: Session,
+    session_id: int,
+    current_user,
+    for_update: bool = False,
+) -> InterviewSession:
     """Fetch a session and confirm it belongs to the current user. 404s either way
     (not found vs. not yours) so we don't leak which session IDs exist to other users."""
-    session = db.query(InterviewSession).filter(InterviewSession.id == session_id).first()
+    query = db.query(InterviewSession).filter(InterviewSession.id == session_id)
+    if for_update:
+        query = query.with_for_update()
+    session = query.first()
     if not session or session.user_id != current_user.id:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -137,7 +140,9 @@ def submit_answer_for_session(
     db: Session = Depends(get_db),
     current_user=Depends(get_current_user),
 ):
-    session = _get_owned_session(db, session_id, current_user)
+    # Lock the session row while recording the answer so concurrent submits
+    # cannot exceed total_questions or corrupt average_score.
+    session = _get_owned_session(db, session_id, current_user, for_update=True)
 
     if session.status == "Completed":
         raise HTTPException(
@@ -146,9 +151,16 @@ def submit_answer_for_session(
         )
 
     # Scores are always computed here, server-side, from the real answer text.
-    # They are never accepted from the client -- a client can't be trusted to
-    # grade its own answer.
     scores = calculate_scores(payload.question, payload.answer)
+
+    # Fetch only needed columns (avoids loading full answer/feedback text into RAM).
+    existing_rows = (
+        db.query(InterviewResult.question, InterviewResult.overall_score)
+        .filter(InterviewResult.session_id == session_id)
+        .all()
+    )
+    all_scores = [row.overall_score for row in existing_rows] + [scores["overall"]]
+    asked_questions = [row.question for row in existing_rows] + [payload.question]
 
     new_result = InterviewResult(
         user_id=current_user.id,
@@ -163,30 +175,39 @@ def submit_answer_for_session(
         overall_score=scores["overall"],
         feedback_text=scores["feedback"],
     )
-    db.add(new_result)
 
-    session.answered_questions += 1
-    existing_results = db.query(InterviewResult).filter(InterviewResult.session_id == session_id).all()
-    all_scores = [r.overall_score for r in existing_results] + [scores["overall"]]
-    session.average_score = sum(all_scores) / len(all_scores)
+    try:
+        db.add(new_result)
+        session.answered_questions += 1
+        session.average_score = sum(all_scores) / len(all_scores)
+
+        is_completed = session.answered_questions >= session.total_questions
+        if is_completed:
+            session.status = "Completed"
+            session.completed_at = datetime.now(timezone.utc)
+
+        # Copy scalar values needed after commit/lock release.
+        saved_session_id = session.id
+        saved_answered = session.answered_questions
+        saved_role = session.role
+        saved_company = session.company
+        saved_difficulty = session.difficulty
+
+        # Commit BEFORE calling Gemini so no DB row lock or pooled connection
+        # is held open during external network I/O.
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
 
     next_question = None
-    is_completed = False
-
-    if session.answered_questions >= session.total_questions:
-        session.status = "Completed"
-        session.completed_at = datetime.now(timezone.utc)
-        is_completed = True
-    else:
-        asked_questions = [r.question for r in existing_results] + [payload.question]
+    if not is_completed:
         next_question = generate_session_question(
-            role=session.role,
-            company=session.company,
-            difficulty=session.difficulty,
+            role=saved_role,
+            company=saved_company,
+            difficulty=saved_difficulty,
             excluded_questions=asked_questions,
         )
-
-    db.commit()
 
     evaluation_summary = EvaluationDetail(
         technical_score=scores["technical"],
@@ -199,8 +220,8 @@ def submit_answer_for_session(
     )
 
     return AnswerSubmissionResponse(
-        session_id=session.id,
-        question_number=session.answered_questions if is_completed else session.answered_questions + 1,
+        session_id=saved_session_id,
+        question_number=saved_answered if is_completed else saved_answered + 1,
         next_question=next_question,
         evaluation=evaluation_summary,
         is_completed=is_completed,
@@ -224,8 +245,9 @@ def complete_session(
 ):
     session = _get_owned_session(db, session_id, current_user)
 
-    session.status = "Completed"
-    session.completed_at = datetime.now(timezone.utc)
-    db.commit()
-    db.refresh(session)
+    if session.status != "Completed":
+        session.status = "Completed"
+        session.completed_at = datetime.now(timezone.utc)
+        db.commit()
+        db.refresh(session)
     return session

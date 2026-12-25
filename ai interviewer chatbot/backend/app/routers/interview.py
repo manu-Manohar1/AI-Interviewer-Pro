@@ -6,7 +6,7 @@ from sqlalchemy import func
 import time
 import logging
 
-from app.database import SessionLocal
+from app.database import get_db
 from app.deps import get_current_user
 from app.models_interview import InterviewResult
 from app.scoring import calculate_scores
@@ -17,14 +17,6 @@ router = APIRouter(
     prefix="/interview",
     tags=["interview"],
 )
-
-
-def get_db():
-    db = SessionLocal()
-    try:
-        yield db
-    finally:
-        db.close()
 
 
 class EvaluateRequest(BaseModel):
@@ -45,7 +37,7 @@ class EvaluateResponse(BaseModel):
 
 
 @router.post("/evaluate", response_model=EvaluateResponse)
-async def evaluate(req: EvaluateRequest, db: Session = Depends(get_db), current_user=Depends(get_current_user)):
+def evaluate(req: EvaluateRequest, db: Session = Depends(get_db), current_user=Depends(get_current_user)):
     start_time = time.time()
     try:
         scores = calculate_scores(req.question, req.answer, req.ideal_answer or "")
@@ -69,7 +61,7 @@ async def evaluate(req: EvaluateRequest, db: Session = Depends(get_db), current_
 
 
 @router.get("/history")
-async def history(
+def history(
     limit: int = Query(default=10, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
@@ -89,7 +81,7 @@ async def history(
 
 
 @router.get("/stats")
-async def stats(db: Session = Depends(get_db), current_user=Depends(get_current_user)):
+def stats(db: Session = Depends(get_db), current_user=Depends(get_current_user)):
     """
     Aggregates stats directly via database SQL functions.
     """

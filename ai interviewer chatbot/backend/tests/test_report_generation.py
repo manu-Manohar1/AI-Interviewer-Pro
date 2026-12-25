@@ -11,7 +11,7 @@ def test_build_session_report_pdf_returns_bytes():
     responses = [
         {
             "question": "Explain a REST API.",
-            "user_answer": "I explained it clearly.",
+            "answer": "I explained it clearly.",
             "feedback_text": "Good structure.",
             "technical_score": 8,
             "communication_score": 7,

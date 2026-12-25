@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 
 import Login from "./pages/login";
 import Register from "./pages/Register";
@@ -36,11 +36,8 @@ function App() {
         <Route path="/results" element={<Results />} />
 
         <Route path="/history" element={<History />} />
-        <Route
-  path="/resume-analyzer"
-  element={<ResumeAnalyzer />}
-/>
-<Route path="/settings" element={<Settings />} />
+        <Route path="/settings" element={<Settings />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>
   );

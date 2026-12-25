@@ -10,6 +10,7 @@ export default function EyeContactDetector({
 
   const detectorRef = useRef(null);
   const intervalRef = useRef(null);
+  const isEstimatingRef = useRef(false);
   const onEyeContactChangeRef = useRef(onEyeContactChange);
 
   // Keep latest callback ref to prevent effect re-runs
@@ -29,6 +30,9 @@ export default function EyeContactDetector({
         setStatus("👀 AI Ready");
 
         intervalRef.current = setInterval(async () => {
+          // Prevent overlapping TensorFlow.js calls if inference exceeds 1.2s
+          if (isEstimatingRef.current) return;
+          isEstimatingRef.current = true;
           try {
             if (!webcamRef?.current?.video) return;
 
@@ -109,6 +113,8 @@ export default function EyeContactDetector({
             }
           } catch (err) {
             console.error("Eye detection estimation error:", err);
+          } finally {
+            isEstimatingRef.current = false;
           }
         }, 1200);
       } catch (err) {
