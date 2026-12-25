@@ -1,9 +1,11 @@
+from functools import lru_cache
 from pathlib import Path
 import json
 
 _CONFIG_PATH = Path(__file__).resolve().parent / "company_prompts.json"
 
 
+@lru_cache(maxsize=1)
 def load_company_prompts():
     if not _CONFIG_PATH.exists():
         return {}

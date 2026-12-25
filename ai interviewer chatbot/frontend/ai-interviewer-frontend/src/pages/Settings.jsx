@@ -21,11 +21,7 @@ export default function Settings() {
   useEffect(() => {
     const loadProfile = async () => {
       try {
-        const res = await api.get("/profile/me", {
-          headers: {
-            Authorization: `Bearer ${localStorage.getItem("token")}`,
-          },
-        });
+        const res = await api.get("/profile/me");
 
         setUser(res.data);
       } catch (err) {

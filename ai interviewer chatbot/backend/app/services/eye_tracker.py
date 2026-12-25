@@ -1,12 +1,15 @@
 import cv2
 import mediapipe as mp
 import logging
+import threading
 from typing import Dict, Any
 
 logger = logging.getLogger("app.services.eye_tracker")
 
 # Global singleton variable to prevent re-initializing MediaPipe on every webcam frame
 _face_mesh_instance = None
+# MediaPipe FaceMesh is not thread-safe for concurrent .process() calls
+_face_mesh_lock = threading.Lock()
 
 
 def get_face_mesh_detector():
@@ -16,15 +19,17 @@ def get_face_mesh_detector():
     """
     global _face_mesh_instance
     if _face_mesh_instance is None:
-        logger.info("Initializing MediaPipe FaceMesh detector...")
-        mp_face_mesh = mp.solutions.face_mesh
-        _face_mesh_instance = mp_face_mesh.FaceMesh(
-            static_image_mode=False,
-            max_num_faces=1,
-            refine_landmarks=False,  # Disabled to save ~40MB RAM and reduce CPU processing
-            min_detection_confidence=0.5,
-            min_tracking_confidence=0.5,
-        )
+        with _face_mesh_lock:
+            if _face_mesh_instance is None:
+                logger.info("Initializing MediaPipe FaceMesh detector...")
+                mp_face_mesh = mp.solutions.face_mesh
+                _face_mesh_instance = mp_face_mesh.FaceMesh(
+                    static_image_mode=False,
+                    max_num_faces=1,
+                    refine_landmarks=False,  # Disabled to save ~40MB RAM and reduce CPU processing
+                    min_detection_confidence=0.5,
+                    min_tracking_confidence=0.5,
+                )
     return _face_mesh_instance
 
 
@@ -46,7 +51,8 @@ def analyze_frame(frame: Any) -> Dict[str, Any]:
 
     try:
         detector = get_face_mesh_detector()
-        result = detector.process(rgb_frame)
+        with _face_mesh_lock:
+            result = detector.process(rgb_frame)
 
         if not result.multi_face_landmarks:
             return {"eye_contact": False, "score": 0}

@@ -1,3 +1,4 @@
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 from passlib.context import CryptContext
 
@@ -17,8 +18,17 @@ def get_user_by_email(db: Session, email: str):
     )
 
 
+def get_user_by_email_case_insensitive(db: Session, email: str):
+    normalized = email.strip().lower()
+    return (
+        db.query(models.User)
+        .filter(func.lower(models.User.email) == normalized)
+        .first()
+    )
+
+
 def create_user(db: Session, user: schemas.UserCreate):
-    hashed = pwd_context.hash(user.password)
+    hashed = pwd_context.hash(user.password.get_secret_value())
 
     db_user = models.User(
         name=user.name,

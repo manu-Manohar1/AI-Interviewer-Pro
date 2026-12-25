@@ -1,9 +1,8 @@
 import React from "react";
 import { Link, useLocation } from "react-router-dom";
-import { 
-  FaChartPie, FaFileCode, FaFileUpload, FaRobot, 
-  FaMicrophone, FaCommentDots, FaPoll, FaHistory, 
-  FaTrophy, FaMedal, FaCog, FaSignOutAlt 
+import {
+  FaChartPie, FaFileCode, FaFileUpload, FaRobot,
+  FaPoll, FaHistory, FaCog, FaSignOutAlt
 } from "react-icons/fa";
 
 export default function Sidebar() {
@@ -15,8 +14,6 @@ export default function Sidebar() {
       items: [
         { label: "Dashboard", path: "/dashboard", icon: FaChartPie },
         { label: "Mock Interview", path: "/interview", icon: FaRobot },
-        { label: "Voice Session", path: "/voice-interview", icon: FaMicrophone },
-        { label: "AI Feedback", path: "/feedback", icon: FaCommentDots },
       ],
     },
     {
@@ -30,10 +27,8 @@ export default function Sidebar() {
       ],
     },
     {
-      title: "Community & Settings",
+      title: "Account",
       items: [
-        { label: "Leaderboard", path: "/leaderboard", icon: FaTrophy },
-        { label: "Achievements", path: "/achievements", icon: FaMedal },
         { label: "Settings", path: "/settings", icon: FaCog },
       ],
     },
@@ -99,7 +94,7 @@ export default function Sidebar() {
           type="button"
           onClick={() => {
             localStorage.removeItem("token");
-            window.location.href = "/login";
+            window.location.href = "/";
           }}
           className="w-full py-2 px-3 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 text-xs font-bold border border-rose-500/20 transition active:scale-95 flex items-center justify-center gap-2"
         >

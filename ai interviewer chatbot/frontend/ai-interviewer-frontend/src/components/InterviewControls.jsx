@@ -2,6 +2,7 @@ import React, { useState } from "react";
 
 export default function InterviewControls({
   recording,
+  nextDisabled = false,
   onStart,
   onStop,
   onNext,
@@ -129,6 +130,7 @@ export default function InterviewControls({
         <button
           type="button"
           onClick={handleNext}
+          disabled={nextDisabled}
           className="
             py-2.5 px-4
             rounded-2xl
@@ -139,6 +141,8 @@ export default function InterviewControls({
             text-xs
             transition-all
             active:scale-95
+            disabled:opacity-40
+            disabled:pointer-events-none
             flex items-center justify-center gap-1.5
           "
         >

@@ -4,13 +4,21 @@ from sqlalchemy import engine_from_config, pool
 from dotenv import load_dotenv
 import os
 
-from app.database import Base
-from app import models
-
 load_dotenv()
 
+database_url = os.getenv("DATABASE_URL")
+if not database_url:
+    raise RuntimeError("DATABASE_URL environment variable must be set to run Alembic migrations.")
+
+from app.database import Base
+from app import models  # noqa: F401
+from app import models_session  # noqa: F401
+from app import models_interview  # noqa: F401
+from app import models_resume  # noqa: F401
+
 config = context.config
-config.set_main_option("sqlalchemy.url", os.getenv("DATABASE_URL"))
+# Escape '%' for configparser interpolation (e.g. URL-encoded DB passwords)
+config.set_main_option("sqlalchemy.url", database_url.replace("%", "%%"))
 
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)

@@ -83,6 +83,17 @@ KNOWN_SKILLS = {
 
 ROLE_SKILLS = {
 
+    "Software Engineer": {
+        "python",
+        "java",
+        "javascript",
+        "sql",
+        "git",
+        "rest api",
+        "docker",
+        "json",
+    },
+
     "AI Engineer": {
         "python",
         "machine learning",

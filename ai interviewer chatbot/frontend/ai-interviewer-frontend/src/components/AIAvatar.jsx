@@ -10,8 +10,10 @@ export default function AIAvatar({
   const [thinkingText, setThinkingText] = useState("Analyzing response...");
   const [imageError, setImageError] = useState(false);
 
-  // Dots Animation Loop
+  // Dots Animation Loop (only active while evaluating)
   useEffect(() => {
+    if (interviewState !== "evaluating") return;
+
     const interval = setInterval(() => {
       setDots((prev) => {
         if (prev === ".") return "..";
@@ -21,7 +23,7 @@ export default function AIAvatar({
     }, 500);
 
     return () => clearInterval(interval);
-  }, []);
+  }, [interviewState]);
 
   // Evaluating Text Loop
   useEffect(() => {

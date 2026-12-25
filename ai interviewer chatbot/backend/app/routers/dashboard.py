@@ -2,20 +2,12 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 from sqlalchemy import func
 
-from app.database import SessionLocal
+from app.database import get_db
 from app.deps import get_current_user
 from app.models_interview import InterviewResult
 from app.models_resume import Resume
 
 router = APIRouter(prefix="/dashboard", tags=["Dashboard"])
-
-
-def get_db():
-    db = SessionLocal()
-    try:
-        yield db
-    finally:
-        db.close()
 
 
 @router.get("/stats")

@@ -1,34 +1,49 @@
 import { useEffect, useState } from "react";
 import { getUserSessions } from "../../services/interviewServices";
 import api from "../../api/api";
+import { getErrorMessage } from "../../utils/errorMessage";
 import { FaDownload, FaSearch } from "react-icons/fa";
 
 export default function InterviewHistory() {
   const [history, setHistory] = useState([]);
+  const [historyType, setHistoryType] = useState("session");
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    let isMounted = true;
+
     const fetchHistory = async () => {
       try {
-        // 1. Fetch multi-question sessions from primary service
-        const sessionsData = await getUserSessions(1);
+        const meRes = await api.get("/auth/me");
+        if (!isMounted || !meRes.data?.id) return;
+
+        // 1. Fetch multi-question sessions for the logged-in user
+        const sessionsData = await getUserSessions(meRes.data.id);
+        if (!isMounted) return;
 
         if (Array.isArray(sessionsData) && sessionsData.length > 0) {
           setHistory(sessionsData);
+          setHistoryType("session");
         } else {
-          // 2. Fallback to legacy endpoint if session history is empty
+          // 2. Fallback to legacy single-result history if no sessions exist
           const res = await api.get("/interview/history");
+          if (!isMounted) return;
           setHistory(res.data || []);
+          setHistoryType("result");
         }
       } catch (err) {
         console.error("Failed to fetch history:", err);
       } finally {
-        setLoading(false);
+        if (isMounted) setLoading(false);
       }
     };
 
     fetchHistory();
+
+    return () => {
+      isMounted = false;
+    };
   }, []);
 
   // Filter history based on search input
@@ -36,23 +51,33 @@ export default function InterviewHistory() {
     (item.role || "").toLowerCase().includes(search.toLowerCase())
   );
 
-  // Download PDF Report function
+  // Download PDF Report function (matches session ID vs single result ID)
   const downloadReport = async (id) => {
+    const endpoint =
+      historyType === "session"
+        ? `/report/session/${id}`
+        : `/report/download/${id}`;
+    const filename =
+      historyType === "session"
+        ? `Session_Report_${id}.pdf`
+        : `Interview_Report_${id}.pdf`;
+
     try {
-      const response = await api.get(`/report/download/${id}`, {
+      const response = await api.get(endpoint, {
         responseType: "blob",
       });
 
       const url = window.URL.createObjectURL(new Blob([response.data]));
       const link = document.createElement("a");
       link.href = url;
-      link.setAttribute("download", `Interview_Report_${id}.pdf`);
+      link.setAttribute("download", filename);
       document.body.appendChild(link);
       link.click();
       link.remove();
+      window.URL.revokeObjectURL(url);
     } catch (err) {
       console.error("Download Error:", err);
-      alert("Unable to download report.");
+      alert(getErrorMessage(err));
     }
   };
 

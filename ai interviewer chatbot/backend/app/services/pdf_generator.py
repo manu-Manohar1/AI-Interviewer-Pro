@@ -1,4 +1,5 @@
 from io import BytesIO
+from xml.sax.saxutils import escape
 
 from reportlab.graphics.shapes import Drawing, Rect, String
 from reportlab.lib import colors
@@ -89,14 +90,16 @@ def add_page_number(canvas, doc):
 
 def create_kpi_card(title, value, bg_color, body_style, width=250):
     """Creates a single KPI card designed to fit proportionally inside a grid."""
+    safe_title = escape(str(title))
+    safe_value = escape(str(value))
     table = Table(
         [
             [
                 Paragraph(
                     f"""
                 <para align='center'>
-                <font color='white' size='10'><b>{title}</b></font><br/>
-                <font color='white' size='18'><b>{value}</b></font>
+                <font color='white' size='10'><b>{safe_title}</b></font><br/>
+                <font color='white' size='18'><b>{safe_value}</b></font>
                 </para>
                 """,
                     body_style,
@@ -309,8 +312,8 @@ def generate_interview_report(user, interview):
     # =====================================================
     # CANDIDATE SUMMARY
     # =====================================================
-    user_name = getattr(user, "name", None) or "N/A"
-    user_email = getattr(user, "email", None) or "N/A"
+    user_name = escape(str(getattr(user, "name", None) or "N/A"))
+    user_email = escape(str(getattr(user, "email", None) or "N/A"))
 
     summary_data = [
         [
@@ -376,7 +379,7 @@ def generate_interview_report(user, interview):
         [Paragraph("Confidence Score", normal_style), Paragraph(f"{conf_score:.2f}/10", normal_style)],
         [Paragraph("Relevance Score", normal_style), Paragraph(f"{rel_score:.2f}/10", normal_style)],
         [Paragraph("Grammar Score", normal_style), Paragraph(f"{gram_score:.2f}/10", normal_style)],
-        [Paragraph("Report ID", normal_style), Paragraph(f"#{getattr(interview, 'id', 'N/A')}", normal_style)],
+        [Paragraph("Report ID", normal_style), Paragraph(f"#{escape(str(getattr(interview, 'id', 'N/A')))}", normal_style)],
     ]
 
     stats_table = Table(
@@ -497,7 +500,7 @@ def generate_interview_report(user, interview):
     )
     elements.append(Spacer(1, 0.08 * inch))
 
-    question = getattr(interview, "question", None) or "No question provided."
+    question = escape(str(getattr(interview, "question", None) or "No question provided."))
     elements.append(
         build_card_block(
             "Question Details",
@@ -520,7 +523,7 @@ def generate_interview_report(user, interview):
     )
     elements.append(Spacer(1, 0.08 * inch))
 
-    answer = getattr(interview, "answer", None) or "No answer provided."
+    answer = escape(str(getattr(interview, "answer", None) or "No answer provided."))
     elements.append(
         build_card_block(
             "Response",
@@ -543,7 +546,7 @@ def generate_interview_report(user, interview):
     )
     elements.append(Spacer(1, 0.08 * inch))
 
-    feedback = getattr(interview, "feedback_text", None) or "No feedback available."
+    feedback = escape(str(getattr(interview, "feedback_text", None) or "No feedback available."))
     elements.append(
         build_card_block(
             "Evaluation & Analysis",
@@ -676,7 +679,7 @@ Overall Score: <b>{overall:.2f}/10</b>
     # =====================================================
     # FOOTER
     # =====================================================
-    report_id = getattr(interview, "id", "N/A")
+    report_id = escape(str(getattr(interview, "id", "N/A")))
 
     footer_text = f"""
     <para align='center'>

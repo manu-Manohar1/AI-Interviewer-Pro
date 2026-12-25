@@ -49,3 +49,11 @@ export const getSessionDetails = async (sessionId) => {
   const response = await api.get(`/session/${sessionId}`);
   return response.data;
 };
+
+/**
+ * STEP 5: Mark an active session as Completed on the backend
+ */
+export const completeInterviewSession = async (sessionId) => {
+  const response = await api.post(`/session/${sessionId}/complete`);
+  return response.data;
+};

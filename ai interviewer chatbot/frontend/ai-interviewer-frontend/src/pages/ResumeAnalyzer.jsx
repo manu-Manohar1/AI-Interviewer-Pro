@@ -10,11 +10,22 @@ import {
   FaRedo,
 } from "react-icons/fa";
 import api from "../api/api";
+import { getErrorMessage } from "../utils/errorMessage";
+
+const ROLE_OPTIONS = [
+  "Software Engineer",
+  "AI Engineer",
+  "Backend Developer",
+  "Data Scientist",
+  "Frontend Developer",
+];
 
 export default function ResumeAnalyzer() {
   const [file, setFile] = useState(null);
+  const [role, setRole] = useState("Software Engineer");
   const [analyzing, setAnalyzing] = useState(false);
   const [result, setResult] = useState(null);
+  const [errorMessage, setErrorMessage] = useState("");
 
   const isMountedRef = useRef(true);
 
@@ -35,8 +46,10 @@ export default function ResumeAnalyzer() {
   const handleUpload = async () => {
     if (!file) return;
     setAnalyzing(true);
+    setErrorMessage("");
     const formData = new FormData();
     formData.append("resume", file);
+    formData.append("role", role);
 
     try {
       const res = await api.post("/resume/analyze", formData, {
@@ -46,25 +59,10 @@ export default function ResumeAnalyzer() {
         setResult(res.data);
       }
     } catch (err) {
-      console.warn("Using fallback AI analysis result:", err);
+      console.error("Resume analysis failed:", err);
       if (isMountedRef.current) {
-        // Fallback evaluation data for UI preview
-        setResult({
-          score: 84,
-          keywordMatch: 78,
-          strengths: [
-            "Strong technical project descriptions with modern ML frameworks",
-            "Relevant Python, TensorFlow, and React keywords present",
-            "Clean layout with clear contact & skill hierarchy",
-          ],
-          weaknesses: [
-            "Missing metric-driven outcome figures in recent project history",
-            "No direct links to live GitHub repositories or production demos",
-          ],
-          missingSkills: ["Docker", "Kubernetes", "System Design", "CI/CD Pipeline"],
-          suggestions:
-            "Quantify project achievements with metrics (e.g., 'Improved model inference speed by 24% using ONNX runtime'). Add system design keywords for Senior role matches.",
-        });
+        setResult(null);
+        setErrorMessage(getErrorMessage(err));
       }
     } finally {
       if (isMountedRef.current) {
@@ -76,6 +74,7 @@ export default function ResumeAnalyzer() {
   const handleReset = () => {
     setFile(null);
     setResult(null);
+    setErrorMessage("");
   };
 
   return (
@@ -131,6 +130,29 @@ export default function ResumeAnalyzer() {
               <p className="text-xs text-gray-400 max-w-sm mx-auto">
                 Upload your latest CV to evaluate ATS keyword match rates, formatting health, and skill gaps.
               </p>
+
+              <div className="mt-5 max-w-xs mx-auto">
+                <label className="block text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-1.5">
+                  Target Role
+                </label>
+                <select
+                  value={role}
+                  onChange={(e) => setRole(e.target.value)}
+                  className="w-full bg-slate-950 border border-white/15 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:ring-2 focus:ring-cyan-500/50"
+                >
+                  {ROLE_OPTIONS.map((opt) => (
+                    <option key={opt} value={opt}>
+                      {opt}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {errorMessage && (
+                <p className="mt-4 max-w-md mx-auto text-xs font-semibold text-rose-400 bg-rose-500/10 border border-rose-500/20 rounded-xl px-3 py-2">
+                  ⚠ {errorMessage}
+                </p>
+              )}
 
               <div className="mt-6 flex flex-col sm:flex-row items-center justify-center gap-3">
                 <label className="w-full sm:w-auto px-5 py-2.5 rounded-2xl bg-white/10 hover:bg-white/20 border border-white/10 text-xs font-bold cursor-pointer transition active:scale-95 text-center">

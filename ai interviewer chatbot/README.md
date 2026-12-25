@@ -2,34 +2,40 @@
 
 ## Project structure
 
-### Frontend
-- frontend/app/
-  - app/layout.js
-  - app/page.js
-  - app/globals.css
-- frontend/package.json
-- frontend/tailwind.config.js
-- frontend/postcss.config.js
+### Frontend (Create React App)
+- `frontend/ai-interviewer-frontend/`
+  - `src/App.js`
+  - `src/api/api.js`
+  - `src/pages/`
+  - `src/components/`
+  - `package.json`
+  - `vercel.json`
+  - `.env.example`
 
-### Backend
-- backend/app/
-  - app/main.py
-  - app/database.py
-- backend/alembic/
-  - alembic/env.py
-- backend/alembic.ini
-- backend/requirements.txt
+### Backend (FastAPI)
+- `backend/`
+  - `app/main.py`
+  - `app/database.py`
+  - `app/routers/`
+  - `alembic/env.py`
+  - `alembic/versions/`
+  - `alembic.ini`
+  - `Dockerfile`
+  - `requirements.txt`
 
 ## Run locally
 
 ### Backend
-1. cd backend
-2. pip install -r requirements.txt
-3. uvicorn app.main:app --reload
+1. `cd backend`
+2. Create and activate a Python 3.11 virtual environment
+3. `pip install -r requirements.txt`
+4. Copy `.env.example` to `.env` and fill in `DATABASE_URL`, `SECRET_KEY`, `GEMINI_API_KEY`, and `CORS_ORIGINS`
+5. `uvicorn app.main:app --reload`
 
 ### Frontend
-1. cd frontend
-2. npm install
-3. npm run dev
+1. `cd frontend/ai-interviewer-frontend`
+2. `npm install --legacy-peer-deps`
+3. Copy `.env.example` to `.env` and set `REACT_APP_API_URL` (e.g. `http://127.0.0.1:8000/api/v1`)
+4. `npm start`
 
-The frontend page calls the backend endpoint at /hello.
+The backend exposes a health check at `/health` and API routes under `/api/v1`.
