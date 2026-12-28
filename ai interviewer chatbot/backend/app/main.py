@@ -34,15 +34,8 @@ logger = logging.getLogger("app.main")
 async def lifespan(app: FastAPI):
     logger.info("Application starting up...")
 
-    # NOTE: We deliberately do NOT preload the Whisper model here.
-    # It was tried (eager-load at boot) to avoid a slow first
-    # transcription request, but on Render's 512Mi tier the combined
-    # memory of FastAPI + torch + the mediapipe/opencv import chain
-    # (from eye_contact.py) plus the loaded Whisper model crosses the
-    # memory limit during startup, and the whole service gets OOM-killed
-    # before it can bind a port -- a full outage, which is worse than a
-    # few extra seconds on someone's first recorded answer. Whisper loads
-    # lazily on first use in transcribe.py's get_model() instead.
+    # Speech-to-text is handled via the Groq Whisper API in app/routers/transcribe.py,
+    # keeping startup memory low on Render's 512 MB tier.
     yield
     logger.info("Application shutting down...")
 

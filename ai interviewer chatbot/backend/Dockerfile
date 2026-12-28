@@ -10,11 +10,10 @@ ENV PYTHONUNBUFFERED=1 \
     OPENBLAS_NUM_THREADS=1 \
     MKL_NUM_THREADS=1
 
-# Install runtime system dependencies for OpenCV, MediaPipe, and Whisper (ffmpeg)
+# Install runtime system dependencies for OpenCV and MediaPipe
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
     gcc \
-    ffmpeg \
     libgl1 \
     libglib2.0-0 \
     libsm6 \
@@ -25,10 +24,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # Copy and install Python requirements
 COPY requirements.txt .
 
-# Install CPU-only PyTorch first so pip doesn't pull ~1.5+ GB of unused CUDA
-# wheels when installing requirements.txt (Render Free has no GPU).
 RUN pip install --no-cache-dir --upgrade pip && \
-    pip install --no-cache-dir torch==2.3.1 --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple && \
     pip install --no-cache-dir -r requirements.txt
 
 # Copy application source code
